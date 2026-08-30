@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/logger/widget_logger.dart';
 import '../../../core/logger/api_logger.dart';
 import '../../../shared/widgets/loading_indicator.dart';
@@ -28,8 +30,10 @@ import 'text_display.dart';
 import 'term_form.dart';
 import 'sentence_translation.dart';
 import 'book_completion_celebration_dialog.dart';
+import 'motivational_banner.dart';
 import '../../../core/network/dictionary_service.dart';
 import 'audio_player.dart';
+
 import 'package:lute_for_mobile/app.dart';
 
 class ReaderScreen extends ConsumerStatefulWidget {
@@ -834,9 +838,8 @@ class ReaderScreenState extends ConsumerState<ReaderScreen>
               const SizedBox(height: 8),
               Text(
                 'Please configure your Lute server in settings.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: context.appColorScheme.text.secondary,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: context.appColorScheme.text.secondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -889,9 +892,8 @@ class ReaderScreenState extends ConsumerState<ReaderScreen>
               const SizedBox(height: 8),
               Text(
                 'Select a book from the books screen to start reading.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: context.appColorScheme.text.secondary,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: context.appColorScheme.text.secondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -958,6 +960,7 @@ class ReaderScreenState extends ConsumerState<ReaderScreen>
 
     return Stack(
       children: [
+        const MotivationalBannerOverlay(),
         NotificationListener<ScrollNotification>(
           onNotification: (scrollNotification) {
             if (scrollNotification is ScrollUpdateNotification) {
@@ -1097,9 +1100,9 @@ class ReaderScreenState extends ConsumerState<ReaderScreen>
         _showTermForm(
           termForm,
           sentence: _extractSentence(item),
-          initialReaderStatus: RegExp(
-            r'status(\d+)',
-          ).firstMatch(item.statusClass)?.group(1),
+          initialReaderStatus: RegExp(r'status(\d+)')
+              .firstMatch(item.statusClass)
+              ?.group(1),
         );
       }
     } catch (e) {

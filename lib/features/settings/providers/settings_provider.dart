@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/settings.dart';
 import '../../../shared/theme/theme_definitions.dart';
 import '../../../shared/theme/theme_presets.dart';
@@ -15,8 +16,10 @@ import '../../../core/services/server_health_service.dart';
 import '../../../shared/providers/server_status_provider.dart';
 import '../../../shared/providers/network_providers.dart';
 
-typedef DrawerSettingsBuilder =
-    Widget Function(BuildContext context, WidgetRef ref);
+typedef DrawerSettingsBuilder = Widget Function(
+  BuildContext context,
+  WidgetRef ref,
+);
 
 class ViewDrawerSettings {
   final Widget? settingsContent;
@@ -46,6 +49,8 @@ class SettingsNotifier extends Notifier<Settings> {
   static const String _keyPageTurnAnimations = 'page_turn_animations';
   static const String _keyEnableTooltipCaching = 'enable_tooltip_caching';
   static const String _keyShowStatsBar = 'show_stats_bar';
+  static const String _keyEnableMotivationalBanners =
+      'enable_motivational_banners';
   static const String _keyShowKnownTermsCount = 'show_known_terms_count';
   static const String _keyShowTermStatsCard = 'show_term_stats_card';
   static const String _keyExperimentalBackupRestoreFeatures =
@@ -149,6 +154,8 @@ class SettingsNotifier extends Notifier<Settings> {
     final enableTooltipCaching =
         prefs.getBool(_keyEnableTooltipCaching) ?? false;
     final showStatsBar = prefs.getBool(_keyShowStatsBar) ?? true;
+    final enableMotivationalBanners =
+        prefs.getBool(_keyEnableMotivationalBanners) ?? true;
     final showKnownTermsCount = prefs.getBool(_keyShowKnownTermsCount) ?? false;
     final showTermStatsCard = prefs.getBool(_keyShowTermStatsCard) ?? false;
     final experimentalBackupRestoreFeatures =
@@ -168,11 +175,12 @@ class SettingsNotifier extends Notifier<Settings> {
         prefs.getBool(_keyAlwaysRefreshBookDetails) ?? true;
     final maxConcurrentTooltipFetches =
         prefs.getInt(_keyMaxConcurrentTooltipFetches) ?? 4;
-    final autoRefreshFullStats = prefs.getBool(_keyAutoRefreshFullStats) ??
+    final autoRefreshFullStats =
+        prefs.getBool(_keyAutoRefreshFullStats) ??
         (state.localServerMode == LocalServerMode.onDevice);
     final experimentalBookDetailsFullStatsEndpoint =
         prefs.getBool(_keyExperimentalBookDetailsFullStatsEndpoint) ??
-            (state.localServerMode == LocalServerMode.onDevice);
+        (state.localServerMode == LocalServerMode.onDevice);
     final onDeviceFirstRunCompleted =
         prefs.getBool(_keyOnDeviceFirstRunCompleted) ?? false;
 
@@ -201,6 +209,7 @@ class SettingsNotifier extends Notifier<Settings> {
       pageTurnAnimations: pageTurnAnimations,
       enableTooltipCaching: enableTooltipCaching,
       showStatsBar: showStatsBar,
+      enableMotivationalBanners: enableMotivationalBanners,
       showKnownTermsCount: showKnownTermsCount,
       showTermStatsCard: showTermStatsCard,
       experimentalBackupRestoreFeatures: experimentalBackupRestoreFeatures,
@@ -315,8 +324,9 @@ class SettingsNotifier extends Notifier<Settings> {
     }
 
     if (state.serverUrl.isNotEmpty) {
-      final isReachable =
-          await ServerHealthService.isReachable(state.serverUrl);
+      final isReachable = await ServerHealthService.isReachable(
+        state.serverUrl,
+      );
       ServerStatusManager.setReachable(isReachable);
     } else {
       ServerStatusManager.setReachable(false);
@@ -489,6 +499,12 @@ class SettingsNotifier extends Notifier<Settings> {
     state = state.copyWith(showStatsBar: show);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyShowStatsBar, show);
+  }
+
+  Future<void> updateEnableMotivationalBanners(bool enabled) async {
+    state = state.copyWith(enableMotivationalBanners: enabled);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyEnableMotivationalBanners, enabled);
   }
 
   Future<void> updateShowKnownTermsCount(bool show) async {

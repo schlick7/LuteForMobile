@@ -1,11 +1,15 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+
 import '../../../core/logger/widget_logger.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../shared/widgets/app_bar_leading.dart';
 import '../../../shared/providers/network_providers.dart';
 import '../providers/settings_provider.dart';
@@ -311,29 +315,32 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                       key: _localUrlFieldKey,
                       controller: _localUrlController,
                       focusNode: _localUrlFocusNode,
-                      enabled: settings.localServerMode == LocalServerMode.remote,
+                      enabled:
+                          settings.localServerMode == LocalServerMode.remote,
                       decoration: InputDecoration(
                         labelText: 'Local URL',
                         hintText: 'http://192.168.1.100:5001',
-                        helperText: settings.localServerMode == LocalServerMode.remote
+                        helperText:
+                            settings.localServerMode == LocalServerMode.remote
                             ? null
                             : switch (settings.localServerMode) {
-                                LocalServerMode.onDevice =>
-                                  'On-device mode uses a built-in server, not this URL.',
+                                LocalServerMode.onDevice => 'On-device mode uses a built-in server, not this URL.',
                                 LocalServerMode.termux =>
                                   'Termux mode uses ${Settings.termuxUrl}, not this URL.',
                                 LocalServerMode.remote => null,
                               },
                         labelStyle: Theme.of(context).textTheme.labelMedium
                             ?.copyWith(
-                              color: settings.localServerMode ==
+                              color:
+                                  settings.localServerMode ==
                                       LocalServerMode.remote
                                   ? context.m3Secondary
                                   : context.appColorScheme.text.primary
                                         .withValues(alpha: 0.4),
                             ),
                         border: const OutlineInputBorder(),
-                        errorText: settings.localServerMode ==
+                        errorText:
+                            settings.localServerMode ==
                                     LocalServerMode.remote &&
                                 !settings.isUrlValid
                             ? 'Invalid URL format'
@@ -386,7 +393,8 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                       children: [
                         Expanded(
                           child: ElevatedButton(
-                            onPressed: (_isTesting ||
+                            onPressed:
+                                (_isTesting ||
                                     settings.localServerMode !=
                                         LocalServerMode.remote)
                                 ? null
@@ -406,9 +414,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed:
-                                settings.localServerMode == LocalServerMode.remote
-                                    ? _saveSettings
-                                    : null,
+                                settings.localServerMode ==
+                                    LocalServerMode.remote
+                                ? _saveSettings
+                                : null,
                             child: const Text('Save Settings'),
                           ),
                         ),
@@ -471,8 +480,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                           LocalServerMode.termux => 'Termux (advanced)',
                         };
                         final subtitle = switch (mode) {
-                          LocalServerMode.remote =>
-                            'Use the server URL above.',
+                          LocalServerMode.remote => 'Use the server URL above.',
                           LocalServerMode.onDevice =>
                             'Run Lute directly on your phone. '
                                 'No Termux required.',
@@ -488,8 +496,7 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 .setLocalServerMode(mode);
                           },
                           child: Padding(
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 6.0),
+                            padding: const EdgeInsets.symmetric(vertical: 6.0),
                             child: Row(
                               children: [
                                 Radio<LocalServerMode>(
@@ -511,7 +518,8 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       Text(
                                         title,
                                         style: const TextStyle(
-                                            fontWeight: FontWeight.w600),
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                       Text(
                                         subtitle,
@@ -542,10 +550,10 @@ class SettingsScreenState extends ConsumerState<SettingsScreen> {
                 defaultTargetPlatform == TargetPlatform.android &&
                 settings.localServerMode == LocalServerMode.onDevice) ...[
               const SizedBox(height: 16),
-const OnDeviceServerSection(),
-            const SizedBox(height: 16),
-            const BackupFolderCard(),
-          ],
+              const OnDeviceServerSection(),
+              const SizedBox(height: 16),
+              const BackupFolderCard(),
+            ],
             if (!kIsWeb &&
                 defaultTargetPlatform == TargetPlatform.android &&
                 settings.localServerMode == LocalServerMode.termux) ...[
@@ -906,6 +914,45 @@ const OnDeviceServerSection(),
                                   ref
                                       .read(settingsProvider.notifier)
                                       .updateShowStatsBar(value);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Show motivational banners',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Celebrate reading and vocabulary milestones while reading',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Transform.scale(
+                              scale: 0.8,
+                              child: Switch(
+                                value: settings.enableMotivationalBanners,
+                                onChanged: (value) {
+                                  ref
+                                      .read(settingsProvider.notifier)
+                                      .updateEnableMotivationalBanners(value);
                                 },
                               ),
                             ),

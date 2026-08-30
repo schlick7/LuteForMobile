@@ -27,6 +27,7 @@ class Settings {
   final bool showStatsBar;
   final bool showKnownTermsCount;
   final bool showTermStatsCard;
+  final bool enableMotivationalBanners;
   final bool experimentalBackupRestoreFeatures;
   final bool autoLoadTermStatsCards;
   final bool showPageNumbers;
@@ -79,6 +80,7 @@ class Settings {
     this.showStatsBar = true,
     this.showKnownTermsCount = false,
     this.showTermStatsCard = false,
+    this.enableMotivationalBanners = true,
     this.experimentalBackupRestoreFeatures = false,
     this.autoLoadTermStatsCards = false,
     this.showPageNumbers = true,
@@ -123,6 +125,7 @@ class Settings {
     bool? showStatsBar,
     bool? showKnownTermsCount,
     bool? showTermStatsCard,
+    bool? enableMotivationalBanners,
     bool? experimentalBackupRestoreFeatures,
     bool? autoLoadTermStatsCards,
     bool? showPageNumbers,
@@ -175,6 +178,8 @@ class Settings {
       showStatsBar: showStatsBar ?? this.showStatsBar,
       showKnownTermsCount: showKnownTermsCount ?? this.showKnownTermsCount,
       showTermStatsCard: showTermStatsCard ?? this.showTermStatsCard,
+      enableMotivationalBanners:
+          enableMotivationalBanners ?? this.enableMotivationalBanners,
       experimentalBackupRestoreFeatures:
           experimentalBackupRestoreFeatures ??
           this.experimentalBackupRestoreFeatures,
@@ -202,8 +207,7 @@ class Settings {
           experimentalBookDetailsFullStatsEndpoint ??
           this.experimentalBookDetailsFullStatsEndpoint,
       onDeviceFirstRunCompleted:
-          onDeviceFirstRunCompleted ??
-          this.onDeviceFirstRunCompleted,
+          onDeviceFirstRunCompleted ?? this.onDeviceFirstRunCompleted,
     );
   }
 
@@ -231,6 +235,7 @@ class Settings {
       showStatsBar: true,
       showKnownTermsCount: false,
       showTermStatsCard: false,
+      enableMotivationalBanners: true,
       experimentalBackupRestoreFeatures: false,
       autoLoadTermStatsCards: false,
       showPageNumbers: true,
@@ -278,6 +283,7 @@ class Settings {
         other.showStatsBar == showStatsBar &&
         other.showKnownTermsCount == showKnownTermsCount &&
         other.showTermStatsCard == showTermStatsCard &&
+        other.enableMotivationalBanners == enableMotivationalBanners &&
         other.experimentalBackupRestoreFeatures ==
             experimentalBackupRestoreFeatures &&
         other.autoLoadTermStatsCards == autoLoadTermStatsCards &&
@@ -322,6 +328,7 @@ class Settings {
     showStatsBar,
     showKnownTermsCount,
     showTermStatsCard,
+    enableMotivationalBanners,
     experimentalBackupRestoreFeatures,
     autoLoadTermStatsCards,
     showPageNumbers,
@@ -518,8 +525,4 @@ class BookDisplaySettings {
 ///   on demand from GitHub Releases).
 /// - [termux]: legacy path, runs Lute inside the Termux app. Kept for
 ///   users with existing Termux setups.
-enum LocalServerMode {
-  remote,
-  onDevice,
-  termux,
-}
+enum LocalServerMode { remote, onDevice, termux }

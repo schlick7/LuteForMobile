@@ -4,9 +4,33 @@ import 'package:lute_for_mobile/features/settings/providers/settings_provider.da
 import 'package:lute_for_mobile/core/cache/providers/tooltip_cache_provider.dart';
 import 'package:lute_for_mobile/core/cache/providers/cache_stats_provider.dart';
 import 'package:lute_for_mobile/shared/theme/theme_extensions.dart';
+
 import '../providers/sentence_reader_provider.dart';
 import '../providers/reader_provider.dart';
 import '../../../../app.dart';
+
+/// Remembers which sections (dropdowns) of the reader settings menu are
+/// collapsed/expanded so the drawer reopens with the same layout the user
+/// left. Holds the set of collapsed section titles.
+class ReaderSettingsExpanded extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => {};
+
+  void setCollapsed(String title, bool collapsed) {
+    final next = Set<String>.from(state);
+    if (collapsed) {
+      next.add(title);
+    } else {
+      next.remove(title);
+    }
+    state = next;
+  }
+}
+
+final readerSettingsExpandedProvider =
+    NotifierProvider<ReaderSettingsExpanded, Set<String>>(
+      ReaderSettingsExpanded.new,
+    );
 
 class ReaderDrawerSettings extends ConsumerWidget {
   final String currentRoute;
@@ -94,6 +118,7 @@ class ReaderDrawerSettings extends ConsumerWidget {
         children: [
           _buildSectionCard(
             context,
+            ref,
             title: 'Text Formatting',
             icon: Icons.text_fields,
             child: Column(
@@ -119,6 +144,7 @@ class ReaderDrawerSettings extends ConsumerWidget {
           const SizedBox(height: 12),
           _buildSectionCard(
             context,
+            ref,
             title: 'Display',
             icon: Icons.visibility,
             child: Column(
@@ -502,9 +528,9 @@ class ReaderDrawerSettings extends ConsumerWidget {
       children: [
         Text(
           'Font',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         _buildDropdownContainer(
@@ -579,9 +605,7 @@ class ReaderDrawerSettings extends ConsumerWidget {
       label: 'Italic',
       value: textSettings.isItalic,
       onChanged: (value) {
-        ref
-            .read(textFormattingSettingsProvider.notifier)
-            .updateIsItalic(value);
+        ref.read(textFormattingSettingsProvider.notifier).updateIsItalic(value);
       },
     );
   }
@@ -692,17 +716,14 @@ class ReaderDrawerSettings extends ConsumerWidget {
         Expanded(
           child: Text(
             label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w500,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
           ),
         ),
         Transform.scale(
           scale: 0.8,
-          child: Switch(
-            value: value,
-            onChanged: onChanged,
-          ),
+          child: Switch(value: value, onChanged: onChanged),
         ),
       ],
     );
@@ -717,13 +738,15 @@ class ReaderDrawerSettings extends ConsumerWidget {
   }
 
   Widget _buildSectionCard(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
     required String title,
     required IconData icon,
     required Widget child,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final collapsed = ref.read(readerSettingsExpandedProvider).contains(title);
 
     return Container(
       decoration: BoxDecoration(
@@ -749,7 +772,12 @@ class ReaderDrawerSettings extends ConsumerWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          initiallyExpanded: true,
+          initiallyExpanded: !collapsed,
+          onExpansionChanged: (expanded) {
+            ref
+                .read(readerSettingsExpandedProvider.notifier)
+                .setCollapsed(title, !expanded);
+          },
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [child],
         ),
@@ -757,15 +785,16 @@ class ReaderDrawerSettings extends ConsumerWidget {
     );
   }
 
-  Widget _buildDropdownContainer(BuildContext context, {required Widget child}) {
+  Widget _buildDropdownContainer(
+    BuildContext context, {
+    required Widget child,
+  }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : Colors.white,
+        color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.white,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: theme.colorScheme.outline.withValues(alpha: 0.3),
