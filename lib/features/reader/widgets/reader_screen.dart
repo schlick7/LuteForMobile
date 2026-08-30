@@ -960,7 +960,6 @@ class ReaderScreenState extends ConsumerState<ReaderScreen>
 
     return Stack(
       children: [
-        const MotivationalBannerOverlay(),
         NotificationListener<ScrollNotification>(
           onNotification: (scrollNotification) {
             if (scrollNotification is ScrollUpdateNotification) {
@@ -1044,6 +1043,7 @@ class ReaderScreenState extends ConsumerState<ReaderScreen>
               child: const SizedBox.shrink(),
             ),
           ),
+        const MotivationalBannerOverlay(),
       ],
     );
   }

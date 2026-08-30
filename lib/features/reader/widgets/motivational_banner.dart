@@ -13,10 +13,12 @@ import '../providers/reader_provider.dart';
 ///
 /// The overlay is a no-op when the user has disabled motivational banners
 /// or turned off the reader stats bar (the performance toggle that gates
-/// stats fetching in the reader). It reuses data that is already loaded
-/// elsewhere in the app (the reader stats bar's providers, and the shared
-/// "terms added today" provider used by the stats page) — it adds no new
-/// fetches of its own.
+/// stats fetching in the reader). It reuses the reader stats bar's providers
+/// (words read today, words known) and the shared "terms added today"
+/// provider (which counts `WoCreated` by local date, shared with the stats
+/// page). Checks re-run on relevant events (page navigation updates stats,
+/// marking/adding a term bumps [newTermSignalProvider]) rather than on a
+/// constant timer.
 class MotivationalBannerOverlay extends ConsumerStatefulWidget {
   const MotivationalBannerOverlay({super.key});
 
@@ -28,6 +30,7 @@ class MotivationalBannerOverlay extends ConsumerStatefulWidget {
 class _MotivationalBannerOverlayState
     extends ConsumerState<MotivationalBannerOverlay> {
   static const Duration _dismissAfter = Duration(seconds: 4);
+  static const Duration _termsCooldown = Duration(seconds: 60);
 
   static const List<int> _termMilestones = [100, 250, 500, 1000];
   static const List<int> _wordMilestones = [1000, 5000, 10000];
@@ -36,15 +39,27 @@ class _MotivationalBannerOverlayState
   static const _kTermsTodayLevel = 'motiv_terms_today_level';
   static const _kTermsTodayDate = 'motiv_terms_today_date';
   static const _kTermsRecordDate = 'motiv_terms_record_date';
+  static const _kTermsBest = 'motiv_terms_best';
   static const _kWordsTodayLevel = 'motiv_words_today_level';
   static const _kWordsTodayDate = 'motiv_words_today_date';
   static const _kWordsRecordDate = 'motiv_words_record_date';
+  static const _kWordsBest = 'motiv_words_best';
   static const _kKnownBucket = 'motiv_known_bucket';
 
   String? _message;
   IconData _icon = Icons.emoji_events;
   Timer? _dismissTimer;
   bool _checkInProgress = false;
+  DateTime _lastTermsFetch = DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool _termsCooldownElapsed() {
+    final now = DateTime.now();
+    if (now.difference(_lastTermsFetch) >= _termsCooldown) {
+      _lastTermsFetch = now;
+      return true;
+    }
+    return false;
+  }
 
   @override
   void initState() {
@@ -86,6 +101,7 @@ class _MotivationalBannerOverlayState
   Widget build(BuildContext context) {
     ref.listen(statsProvider, (prev, next) => _scheduleCheck());
     ref.listen(termsProvider, (prev, next) => _scheduleCheck());
+    ref.listen(newTermSignalProvider, (prev, next) => _scheduleCheck());
 
     if (!_bannersActive) return const SizedBox.shrink();
 
@@ -112,21 +128,21 @@ class _MotivationalBannerOverlayState
             key: ValueKey(message),
             elevation: 6,
             borderRadius: BorderRadius.circular(16),
-            color: Theme.of(context).colorScheme.primaryContainer,
+            color: Colors.green.shade700,
             child: Container(
               constraints: const BoxConstraints(maxWidth: 420),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(_icon, color: Theme.of(context).colorScheme.primary),
+                  Icon(_icon, color: Colors.white),
                   const SizedBox(width: 12),
                   Flexible(
                     child: Text(
                       message,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onPrimaryContainer,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.titleSmall?.copyWith(color: Colors.white),
                     ),
                   ),
                 ],
@@ -167,10 +183,14 @@ class _MotivationalBannerOverlayState
         knownWords: ref.read(termsProvider).stats.status99,
       );
 
-      // Terms added today + record, from the shared stats-page provider
-      // (only loaded when the existing performance toggle is on).
+      // Terms added today, from the shared provider (counts `WoCreated` by
+      // local date, so "today" ends at local midnight, not UTC). Cooldown
+      // gated so invalidation from new term saves can't cause constant
+      // (expensive) refetches.
       final langId = _currentLangId();
-      if (langId != null && ref.read(settingsProvider).autoLoadTermStatsCards) {
+      if (langId != null &&
+          ref.read(settingsProvider).autoLoadTermStatsCards &&
+          _termsCooldownElapsed()) {
         final termsAsync = ref.read(termsAddedTodayProvider(langId));
         var termsToday = termsAsync.value;
         if (termsToday == null) {
@@ -224,6 +244,10 @@ class _MotivationalBannerOverlayState
       );
       await prefs.setString(_kWordsRecordDate, todayKey);
     }
+
+    // Persist the best single-day word count so it's saved locally.
+    final bestWords = todayWords > maxDayWords ? todayWords : maxDayWords;
+    await prefs.setInt(_kWordsBest, bestWords);
   }
 
   Future<void> _checkTermsToday({
@@ -259,6 +283,9 @@ class _MotivationalBannerOverlayState
       );
       await prefs.setString(_kTermsRecordDate, todayKey);
     }
+
+    // Persist the best single-day term count so it's saved locally.
+    await prefs.setInt(_kTermsBest, termsToday.record);
   }
 
   Future<void> _checkKnown({

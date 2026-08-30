@@ -16,6 +16,7 @@ import 'sentence_reader_provider.dart';
 import '../../../core/cache/providers/tooltip_cache_provider.dart';
 import '../../../core/cache/providers/page_cache_provider.dart';
 import '../../../features/terms/providers/terms_provider.dart';
+import '../../../features/stats/providers/terms_added_today_provider.dart';
 import '../../../shared/providers/app_startup_providers.dart';
 
 @immutable
@@ -827,6 +828,11 @@ class ReaderNotifier extends Notifier<ReaderState> {
           termForm.term,
           termForm.toFormData(),
         );
+        // A brand new term was created; mark the shared "terms added today"
+        // data as stale so it reflects the new term on its next read (the
+        // stats page and motivational banners re-fetch lazily, not constantly).
+        ref.invalidate(termsAddedTodayProvider(termForm.languageId));
+        ref.read(newTermSignalProvider.notifier).bump();
       }
       return true;
     } catch (e) {
@@ -892,6 +898,25 @@ class ReaderNotifier extends Notifier<ReaderState> {
 
   Future<void> markPageKnown(int bookId, int pageNum) async {
     await _repository.markPageKnown(bookId, pageNum);
+    final langId = _findPageLangId();
+    if (langId != null) {
+      ref.invalidate(termsAddedTodayProvider(langId));
+      ref.read(newTermSignalProvider.notifier).bump();
+    }
+  }
+
+  int? _findPageLangId() {
+    final pageData = state.pageData;
+    if (pageData != null) {
+      for (final paragraph in pageData.paragraphs) {
+        for (final item in paragraph.textItems) {
+          if (item.langId != null && item.langId != 0) {
+            return item.langId;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   Future<void> clearPageCacheForBook(int bookId) async {
@@ -909,6 +934,20 @@ final readerRepositoryProvider = Provider<ReaderRepository>((ref) {
   final contentService = ref.watch(contentServiceProvider);
   return ReaderRepository(contentService: contentService);
 });
+
+/// Incremented whenever a brand-new term is created during reading, so the
+/// motivational banners can re-check promptly when "terms added today"
+/// changes (rather than only on app restart).
+class NewTermSignal extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state = state + 1;
+}
+
+final newTermSignalProvider = NotifierProvider<NewTermSignal, int>(
+  NewTermSignal.new,
+);
 
 final readerProvider = NotifierProvider<ReaderNotifier, ReaderState>(() {
   return ReaderNotifier();

@@ -17,11 +17,15 @@ class TermsAddedTodayCard extends ConsumerStatefulWidget {
 
 class _TermsAddedTodayCardState extends ConsumerState<TermsAddedTodayCard> {
   bool _manualLoadRequested = false;
+  bool _wasActive = false;
+  int? _refreshedForLang;
 
   @override
   Widget build(BuildContext context) {
-    final isStatsScreenActive = ref.watch(currentScreenRouteProvider) == 'stats';
+    final isStatsScreenActive =
+        ref.watch(currentScreenRouteProvider) == 'stats';
     if (!isStatsScreenActive) {
+      _wasActive = false;
       return const SizedBox.shrink();
     }
 
@@ -39,6 +43,18 @@ class _TermsAddedTodayCardState extends ConsumerState<TermsAddedTodayCard> {
       }
     }
 
+    // Force a fresh fetch whenever the stats screen is (re)opened or the
+    // selected language changes, so the cached provider value doesn't go stale.
+    if (!_wasActive || _refreshedForLang != selectedLanguageId) {
+      _wasActive = true;
+      _refreshedForLang = selectedLanguageId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.invalidate(termsAddedTodayProvider(_refreshedForLang));
+        }
+      });
+    }
+
     final shouldAutoLoad = settings.autoLoadTermStatsCards;
     final shouldLoad = shouldAutoLoad || _manualLoadRequested;
 
@@ -54,11 +70,8 @@ class _TermsAddedTodayCardState extends ConsumerState<TermsAddedTodayCard> {
 
     return termsToday.when(
       loading: () => _buildLoadingCard(context),
-      error: (error, _) => _buildErrorCard(
-        context,
-        error.toString(),
-        selectedLanguageId,
-      ),
+      error: (error, _) =>
+          _buildErrorCard(context, error.toString(), selectedLanguageId),
       data: (stats) => _buildLoadedCard(context, stats),
     );
   }
