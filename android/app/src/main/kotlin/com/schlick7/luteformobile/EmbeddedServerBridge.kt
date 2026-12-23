@@ -188,8 +188,22 @@ class EmbeddedServerBridge(
                     return
                 }
                 Thread({
-                    val ok = doRestoreBackup(gzPath)
-                    mainHandler.post { result.success(ok) }
+                    try {
+                        val ok = doRestoreBackup(gzPath)
+                        mainHandler.post { result.success(ok) }
+                    } catch (t: Throwable) {
+                        // Never leave the Dart MethodChannel future
+                        // hanging if something escapes doRestoreBackup
+                        // (e.g. an OutOfMemoryError).
+                        Log.e(TAG, "restoreBackup crashed", t)
+                        mainHandler.post {
+                            result.error(
+                                "RESTORE_FAILED",
+                                t.message ?: t.toString(),
+                                null,
+                            )
+                        }
+                    }
                 }, "lute-restore").start()
             }
             "start" -> {
@@ -213,13 +227,20 @@ class EmbeddedServerBridge(
                 }, "lute-server-start").start()
             }
             "stop" -> {
-                try {
-                    stop()
-                    emit("stopped", mapOf("exitCode" to 0))
-                    result.success(null)
-                } catch (e: Exception) {
-                    result.error("STOP_FAILED", e.message, null)
-                }
+                // Python's stop() joins the server thread, so run it
+                // off the main thread to avoid freezing the UI.
+                Thread({
+                    try {
+                        stop()
+                        emit("stopped", mapOf("exitCode" to 0))
+                        mainHandler.post { result.success(null) }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "stop failed", e)
+                        mainHandler.post {
+                            result.error("STOP_FAILED", e.message, null)
+                        }
+                    }
+                }, "lute-server-stop").start()
             }
             else -> result.notImplemented()
         }
@@ -316,57 +337,115 @@ class EmbeddedServerBridge(
      * embedded server before calling this.
      */
     private fun doRestoreBackup(gzPath: String): Boolean {
-        return try {
+        val tmp = File(luteDataDir, "lute.db.restore.tmp")
+        try {
+            if (!luteDataDir.exists() && !luteDataDir.mkdirs()) {
+                Log.w(
+                    TAG,
+                    "restoreBackup: cannot create ${luteDataDir.absolutePath}",
+                )
+                return false
+            }
             val gzFile = File(gzPath)
             if (!gzFile.exists() || !gzFile.canRead()) {
                 Log.w(TAG, "restoreBackup: cannot read $gzPath")
                 return false
             }
-
-            // Decompress in a streaming way to keep memory low.
-            val sqliteBytes = java.io.ByteArrayOutputStream()
-            java.util.zip.GZIPInputStream(gzFile.inputStream().buffered()).use { gz ->
-                gz.copyTo(sqliteBytes)
+            if (tmp.exists() && !tmp.delete()) {
+                Log.w(TAG, "restoreBackup: cannot delete stale temp file")
+                return false
             }
-            val bytes = sqliteBytes.toByteArray()
-            if (bytes.size < 16) {
+
+            // Stream the gzip decompression straight to a temp file
+            // instead of buffering the whole sqlite DB in the Java
+            // heap. Real Lute DBs are routinely tens to hundreds of
+            // MB decompressed, which otherwise throws
+            // OutOfMemoryError and kills the app process.
+            val magic = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+            val header = ByteArray(magic.size)
+            var headerRead = 0
+            var totalBytes = 0L
+            java.util.zip.GZIPInputStream(
+                gzFile.inputStream().buffered(),
+            ).use { gz ->
+                java.io.FileOutputStream(tmp).use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = gz.read(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        if (headerRead < header.size) {
+                            val take = minOf(read, header.size - headerRead)
+                            System.arraycopy(buffer, 0, header, headerRead, take)
+                            headerRead += take
+                        }
+                        out.write(buffer, 0, read)
+                        totalBytes += read
+                    }
+                    out.flush()
+                    out.fd.sync()
+                }
+            }
+
+            if (totalBytes < 16 || headerRead < magic.size) {
                 Log.w(TAG, "restoreBackup: decompressed too small")
+                tmp.delete()
                 return false
             }
 
             // Validate: must be a sqlite file.
-            val magic = "SQLite format 3".toByteArray(Charsets.US_ASCII)
             for (i in magic.indices) {
-                if (bytes[i] != magic[i]) {
+                if (header[i] != magic[i]) {
                     Log.w(TAG, "restoreBackup: not a sqlite db (magic mismatch at $i)")
+                    tmp.delete()
                     return false
                 }
             }
 
-            // Atomically replace lute.db. writeBytes + force(true) +
-            // rename gives us crash-safe replacement: even if the
-            // process dies after writeBytes but before rename, the
-            // existing lute.db is intact and the .tmp is partial.
             val target = File(luteDataDir, "lute.db")
-            val tmp = File(luteDataDir, "lute.db.restore.tmp")
-            val fos = java.io.FileOutputStream(tmp)
-            try {
-                fos.write(bytes)
-                fos.fd.sync()
-            } finally {
-                fos.close()
+
+            // Remove any SQLite sidecar files left by the previous DB
+            // (or a crashed server). Leaving a stale hot journal or
+            // WAL alongside the restored main db corrupts it on the
+            // next open.
+            for (suffix in listOf("-journal", "-wal", "-shm")) {
+                val sidecar = File(luteDataDir, "lute.db$suffix")
+                if (sidecar.exists() && !sidecar.delete()) {
+                    Log.w(TAG, "restoreBackup: cannot delete ${sidecar.name}")
+                    tmp.delete()
+                    return false
+                }
             }
-            if (target.exists()) target.delete()
-            if (!tmp.renameTo(target)) {
+
+            // Replace lute.db. renameTo over an existing file is an
+            // atomic POSIX rename on Android's internal storage; if
+            // the filesystem refuses it, fall back to moving the old
+            // db aside so we can roll back if the second rename fails.
+            var replaced = tmp.renameTo(target)
+            if (!replaced && target.exists()) {
+                val old = File(luteDataDir, "lute.db.restore.old")
+                if (old.exists()) old.delete()
+                val movedOld = target.renameTo(old)
+                if (movedOld) {
+                    replaced = tmp.renameTo(target)
+                    if (replaced) {
+                        old.delete()
+                    } else if (!old.renameTo(target)) {
+                        Log.e(TAG, "restoreBackup: failed to roll back old lute.db")
+                    }
+                }
+            }
+            if (!replaced) {
                 Log.w(TAG, "restoreBackup: rename failed")
                 tmp.delete()
                 return false
             }
-            Log.d(TAG, "restoreBackup: replaced lute.db (${bytes.size} bytes)")
-            true
+            Log.d(TAG, "restoreBackup: replaced lute.db ($totalBytes bytes)")
+            return true
         } catch (e: Exception) {
             Log.e(TAG, "restoreBackup failed", e)
-            false
+            if (tmp.exists()) tmp.delete()
+            return false
         }
     }
 

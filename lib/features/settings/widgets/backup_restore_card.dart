@@ -399,6 +399,14 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
       // backups work here. Best-effort.
       if (url.isNotEmpty) {
         await EmbeddedServerService.instance.fixRestoredBackupDir(url);
+        // The restarted server gets a new ephemeral port. Update the
+        // active server URL so the rest of the app doesn't keep
+        // talking to the dead old port.
+        if (mounted) {
+          await ref
+              .read(settingsProvider.notifier)
+              .setOnDeviceServerUrl(url);
+        }
       }
       if (!mounted) return;
       _showSnackBar(

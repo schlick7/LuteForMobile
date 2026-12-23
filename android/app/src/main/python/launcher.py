@@ -16,7 +16,6 @@ the original stream also appear in `adb logcat`.
 import os
 import sys
 import threading
-import time
 import traceback
 from collections import deque
 
@@ -78,6 +77,16 @@ class _ServerHandle:
         self._log = log_capture
         self._error = None
         self._ready_event = threading.Event()
+        self._lock = threading.Lock()
+        self._server = None
+
+    def set_server(self, server):
+        with self._lock:
+            self._server = server
+
+    def clear_server(self):
+        with self._lock:
+            self._server = None
 
     def is_alive(self):
         if self._stop_event.is_set():
@@ -87,8 +96,33 @@ class _ServerHandle:
     def port(self):
         return self._port
 
+    def _request_shutdown(self, server):
+        # Ask waitress's asyncore loop to close the server and all
+        # active channels from inside the loop thread. Connecting to
+        # the port is not enough to stop waitress (the loop stays
+        # alive while anything is in its socket map).
+        def _close_all():
+            try:
+                from waitress import wasyncore
+
+                wasyncore.close_all(server._map, ignore_all=True)
+            except Exception:
+                try:
+                    server.close()
+                except Exception:
+                    pass
+
+        try:
+            server.trigger.pull_trigger(_close_all)
+        except Exception:
+            _close_all()
+
     def stop(self):
         self._stop_event.set()
+        with self._lock:
+            server = self._server
+        if server is not None:
+            self._request_shutdown(server)
         self._thread.join(timeout=5.0)
 
     def last_error(self):
@@ -225,15 +259,39 @@ def _run_lute(port, datapath, config_path, stop_event, log_capture, handle):
         # by returning is_supported()=False and filtering Japanese
         # out of supported_parsers() at startup.
         print("[launcher] importing lute.main…")
-        from lute.main import start as _lute_start
-        print("[launcher] lute.main imported OK")
+        import lute.main as _lute_main
 
-        # Install a wakeup hook on the stop_event so waitress exits
-        # promptly when stop() is called.
-        _wakeup_thread = threading.Thread(
-            target=_wakeup_loop, args=(port, stop_event), daemon=True
-        )
-        _wakeup_thread.start()
+        # Replace waitress.serve (already imported into lute.main's
+        # namespace) with a wrapper that creates the server directly
+        # and hands us the object. That lets stop() close the
+        # listening socket and active channels so server.run() exits
+        # instead of blocking forever in waitress's asyncore loop.
+        def _serve(app, host="127.0.0.1", port=8080, **kwargs):
+            if stop_event.is_set():
+                return
+            from waitress.server import create_server
+
+            server = create_server(app, host=host, port=port, **kwargs)
+            handle.set_server(server)
+            try:
+                if stop_event.is_set():
+                    return
+                server.run()
+            finally:
+                handle.clear_server()
+                try:
+                    server.task_dispatcher.shutdown()
+                except Exception:
+                    pass
+                try:
+                    from waitress import wasyncore
+
+                    wasyncore.close_all(server._map, ignore_all=True)
+                except Exception:
+                    pass
+
+        _lute_main.serve = _serve
+        print("[launcher] lute.main imported OK")
 
         # Mark the handle as ready so Kotlin knows the server is up
         # *before* it polls /info. Belt-and-suspenders; the /info poll
@@ -242,7 +300,7 @@ def _run_lute(port, datapath, config_path, stop_event, log_capture, handle):
         print("[launcher] starting waitress…")
 
         # Run lute. This blocks until the waitress server exits.
-        _lute_start()
+        _lute_main.start()
         print("[launcher] waitress exited cleanly")
 
     except SystemExit:
@@ -252,24 +310,6 @@ def _run_lute(port, datapath, config_path, stop_event, log_capture, handle):
         traceback.print_exc()
         handle._error = "{}: {}".format(type(e).__name__, e)
         print("[launcher] FATAL: " + handle._error, file=sys.stderr)
-
-
-def _wakeup_loop(port, stop_event):
-    """
-    While the server is running, periodically connect to localhost:<port>
-    to nudge waitress's accept() loop. When stop_event fires, do a
-    final connect to trigger an exit.
-    """
-    import socket
-    while not stop_event.is_set():
-        time.sleep(0.5)
-    try:
-        s = socket.socket()
-        s.settimeout(1.0)
-        s.connect(("127.0.0.1", port))
-        s.close()
-    except Exception:
-        pass
 
 
 _ServerHandle._current = None

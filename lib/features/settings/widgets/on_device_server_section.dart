@@ -163,6 +163,14 @@ class _OnDeviceServerSectionState
       // skip. The user can fix it manually if needed.
       if (url.isNotEmpty) {
         await EmbeddedServerService.instance.fixRestoredBackupDir(url);
+        // The restarted server gets a new ephemeral port. Update the
+        // active server URL so the rest of the app doesn't keep
+        // talking to the dead old port.
+        if (mounted) {
+          await ref
+              .read(settingsProvider.notifier)
+              .setOnDeviceServerUrl(url);
+        }
       }
     } catch (e) {
       if (!mounted) return;

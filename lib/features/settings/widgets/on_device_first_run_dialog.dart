@@ -107,6 +107,12 @@ class _OnDeviceFirstRunDialogState
       print('on_device_first_run_dialog: start url=$url');
       if (url.isNotEmpty) {
         await EmbeddedServerService.instance.fixRestoredBackupDir(url);
+        // The restarted server gets a new ephemeral port. Update the
+        // active server URL so the rest of the app doesn't keep
+        // talking to the dead old port.
+        await ref
+            .read(settingsProvider.notifier)
+            .setOnDeviceServerUrl(url);
       }
 
       await ref
@@ -138,7 +144,10 @@ class _OnDeviceFirstRunDialogState
 
   Future<void> _safeStart() async {
     try {
-      await EmbeddedServerService.instance.start();
+      final url = await EmbeddedServerService.instance.start();
+      if (url.isNotEmpty && mounted) {
+        await ref.read(settingsProvider.notifier).setOnDeviceServerUrl(url);
+      }
     } catch (_) {
       // ignore
     }
