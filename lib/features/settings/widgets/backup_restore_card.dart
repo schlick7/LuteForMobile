@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -30,9 +31,24 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
   final Set<String> _downloadingBackups = {};
   final Set<String> _restoringBackups = {};
   final Set<String> _deletingBackups = {};
+  StreamSubscription<void>? _folderSub;
 
   bool get _isAndroid => !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  void initState() {
+    super.initState();
+    _folderSub = BackupFolderService.instance.changes.listen((_) {
+      if (mounted) _loadBackups();
+    });
+  }
+
+  @override
+  void dispose() {
+    _folderSub?.cancel();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -72,6 +88,14 @@ class _BackupRestoreCardState extends ConsumerState<BackupRestoreCard> {
     });
 
     try {
+      // Pull in any externally mirrored backups (SAF folder) that are
+      // missing from the embedded server's private backup dir, e.g.
+      // after a reinstall or clear-data wiped app storage.
+      final settings = ref.read(settingsProvider);
+      if (_isAndroid &&
+          settings.localServerMode == LocalServerMode.onDevice) {
+        await BackupFolderService.instance.importBackups();
+      }
       final backups = await BackupService.listBackups(serverUrl);
       if (!mounted) return;
       setState(() {

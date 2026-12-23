@@ -27,6 +27,7 @@ import 'package:lute_for_mobile/core/services/backup_folder_service.dart';
 import 'package:lute_for_mobile/shared/providers/app_startup_providers.dart';
 import 'package:lute_for_mobile/shared/providers/network_providers.dart';
 import 'package:lute_for_mobile/features/settings/widgets/onboarding_dialog.dart';
+import 'package:lute_for_mobile/features/settings/widgets/first_launch_theme_dialog.dart';
 import 'package:lute_for_mobile/features/settings/widgets/backup_location_prompt.dart';
 import 'package:lute_for_mobile/features/settings/widgets/on_device_first_run_dialog.dart';
 
@@ -278,8 +279,24 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
         await notifier.markOnboardingCompleted();
         return;
       }
-      // Let the app settle before presenting the dialog.
+      // Let the app settle before presenting the dialogs.
       await Future.delayed(const Duration(milliseconds: 800));
+      if (!mounted) return;
+
+      // First launch: pick a theme before choosing how to connect.
+      if (!await notifier.firstLaunchThemeCompleted()) {
+        if (!mounted) return;
+        final themeType = await showFirstLaunchThemeDialog(context);
+        if (!mounted) return;
+        if (themeType != null) {
+          await ref
+              .read(themeSettingsProvider.notifier)
+              .selectBuiltInTheme(themeType);
+          await notifier.markFirstLaunchThemeCompleted();
+        }
+        if (!mounted) return;
+      }
+
       if (!mounted) return;
       final choice = await showOnboardingDialog(context);
       await notifier.markOnboardingCompleted();

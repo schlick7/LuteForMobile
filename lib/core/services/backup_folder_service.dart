@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -52,6 +53,11 @@ class BackupFolderService {
 
   BackupFolderService._();
 
+  final _changes = StreamController<void>.broadcast();
+
+  /// Emits when the chosen folder changes or backups are imported from it.
+  Stream<void> get changes => _changes.stream;
+
   bool get _isSupported => !kIsWeb && Platform.isAndroid;
 
   /// The currently chosen folder, or null if none is set.
@@ -72,13 +78,20 @@ class BackupFolderService {
 
   /// Open the SAF folder picker. Returns the chosen folder, or null
   /// if the user cancelled. The URI grant is persisted by the OS.
+  ///
+  /// Any backups already in the folder are imported into the embedded
+  /// server's private backup directory so they reappear in the
+  /// Backup/Restore list after a reinstall or clear-data.
   Future<BackupFolderInfo?> pickFolder() async {
     if (!_isSupported) return null;
     try {
       final map =
           await _channel.invokeMapMethod<dynamic, dynamic>('pickFolder');
       if (map == null) return null;
-      return BackupFolderInfo.fromMap(map);
+      final info = BackupFolderInfo.fromMap(map);
+      await importBackups();
+      _changes.add(null);
+      return info;
     } on PlatformException catch (e) {
       debugPrint('BackupFolderService.pickFolder: ${e.message}');
       return null;
@@ -90,8 +103,30 @@ class BackupFolderService {
     if (!_isSupported) return;
     try {
       await _channel.invokeMethod<void>('clearFolder');
+      _changes.add(null);
     } on PlatformException catch (e) {
       debugPrint('BackupFolderService.clearFolder: ${e.message}');
+    }
+  }
+
+  /// Copy any `.db.gz` files from the chosen SAF folder that aren't
+  /// already in the embedded server's private backup dir. Returns the
+  /// filenames that were imported. Best-effort: returns an empty list
+  /// on unsupported platforms, missing folder, or errors.
+  Future<List<String>> importBackups() async {
+    if (!_isSupported) return const [];
+    try {
+      final map =
+          await _channel.invokeMapMethod<dynamic, dynamic>('importBackups');
+      if (map == null) return const [];
+      final raw = map['imported'];
+      if (raw is List) {
+        return raw.map((e) => e.toString()).toList(growable: false);
+      }
+      return const [];
+    } on PlatformException catch (e) {
+      debugPrint('BackupFolderService.importBackups: ${e.message}');
+      return const [];
     }
   }
 

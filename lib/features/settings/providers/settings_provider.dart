@@ -78,6 +78,8 @@ class SettingsNotifier extends Notifier<Settings> {
   static const String _keyOnDeviceFirstRunCompleted =
       'on_device_first_run_completed';
   static const String _keyOnboardingCompleted = 'onboarding_completed';
+  static const String _keyFirstLaunchThemeCompleted =
+      'first_launch_theme_completed';
 
   @override
   Settings build() {
@@ -556,6 +558,19 @@ class SettingsNotifier extends Notifier<Settings> {
   Future<void> markOnboardingCompleted() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyOnboardingCompleted, true);
+  }
+
+  /// True if the first-launch theme chooser has been completed.
+  Future<bool> firstLaunchThemeCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyFirstLaunchThemeCompleted) ?? false;
+  }
+
+  /// Record that the first-launch theme chooser was completed, so a
+  /// relaunch before finishing server onboarding doesn't ask again.
+  Future<void> markFirstLaunchThemeCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyFirstLaunchThemeCompleted, true);
   }
 
   /// Reset the on-device first-run flag. Called when the user removes

@@ -9,6 +9,8 @@ import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * MethodChannel bridge for an optional, user-chosen SAF backup
@@ -39,6 +41,7 @@ import io.flutter.plugin.common.MethodChannel
  *  - pickFolder()       -> { uri, name } | null (SAF chooser)
  *  - clearFolder()      -> null
  *  - exportBackup(bytes, filename, maxKeep) -> { kept, filename }
+ *  - importBackups()    -> { imported: [ filename, ... ] }
  *  - listFiles()        -> [ filename, ... ]
  */
 class BackupFolderBridge(private val activity: Activity) {
@@ -120,6 +123,17 @@ class BackupFolderBridge(private val activity: Activity) {
                     result.success(null)
                 }
                 "listFiles" -> result.success(listFiles())
+                "importBackups" -> {
+                    Thread({
+                        try {
+                            val imported = importBackupsFromFolder()
+                            mainResult(result, imported)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "importBackups failed", e)
+                            mainError(result, "IMPORT_FAILED", e.message ?: e.toString())
+                        }
+                    }, "lute-backup-import").start()
+                }
                 "exportBackup" -> {
                     val bytes = call.argument<ByteArray>("bytes")
                     val filename = call.argument<String>("filename")
@@ -217,6 +231,90 @@ class BackupFolderBridge(private val activity: Activity) {
 
         pruneTo(tree, maxKeep)
         return maxKeep.coerceAtLeast(0)
+    }
+
+    /**
+     * Copy any `.db.gz` backups from the external SAF folder that are
+     * missing from the embedded server's private backup directory.
+     *
+     * The SAF folder survives uninstall/clear-data, but the server's
+     * backup list only reads its own private `filesDir/lute/backups`
+     * directory. Importing on folder pick (and on list refresh) makes
+     * externally mirrored backups show up in Backup/Restore again
+     * after a reinstall. Existing files are left untouched.
+     */
+    private fun importBackupsFromFolder(): Map<String, Any?> {
+        val uriStr = prefs.getString(KEY_URI, null)
+            ?: return mapOf("imported" to emptyList<String>())
+        val ctx = activity.applicationContext
+        val tree = try {
+            DocumentFile.fromTreeUri(ctx, Uri.parse(uriStr))
+        } catch (e: Exception) {
+            Log.w(TAG, "importBackups: cannot open folder: ${e.message}")
+            null
+        } ?: return mapOf("imported" to emptyList<String>())
+
+        val internalDir = File(File(ctx.filesDir, "lute"), "backups")
+        if (!internalDir.exists() && !internalDir.mkdirs()) {
+            Log.w(TAG, "importBackups: cannot create ${internalDir.absolutePath}")
+            return mapOf("imported" to emptyList<String>())
+        }
+        val canonicalDir = internalDir.canonicalPath + File.separator
+        val imported = mutableListOf<String>()
+
+        val docs = try {
+            tree.listFiles().toList()
+        } catch (e: Exception) {
+            Log.w(TAG, "importBackups: listFiles failed: ${e.message}")
+            emptyList()
+        }
+        for (doc in docs) {
+            if (!doc.isFile) continue
+            val name = doc.name ?: continue
+            if (!name.endsWith(".db.gz")) continue
+            val dest = File(internalDir, name)
+            if (!dest.canonicalPath.startsWith(canonicalDir)) {
+                Log.w(TAG, "importBackups: skipping unsafe name $name")
+                continue
+            }
+            if (dest.exists() && dest.length() > 0) continue
+
+            val tmp = File(internalDir, "$name.import.tmp")
+            try {
+                val input = ctx.contentResolver.openInputStream(doc.uri)
+                if (input == null) {
+                    Log.w(TAG, "importBackups: cannot open $name")
+                    continue
+                }
+                input.use { inp ->
+                    FileOutputStream(tmp).use { out ->
+                        inp.copyTo(out, 64 * 1024)
+                        out.flush()
+                        out.fd.sync()
+                    }
+                }
+                if (tmp.length() <= 0) {
+                    tmp.delete()
+                    continue
+                }
+                if (dest.exists()) dest.delete()
+                if (tmp.renameTo(dest)) {
+                    val modified = doc.lastModified()
+                    if (modified > 0) dest.setLastModified(modified)
+                    imported.add(name)
+                } else {
+                    Log.w(TAG, "importBackups: rename failed for $name")
+                    tmp.delete()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "importBackups: failed for $name: ${e.message}", e)
+                if (tmp.exists()) tmp.delete()
+            }
+        }
+        if (imported.isNotEmpty()) {
+            Log.d(TAG, "importBackups: imported ${imported.size} file(s)")
+        }
+        return mapOf("imported" to imported)
     }
 
     /** List lute backup filenames currently in the folder (newest last). */
