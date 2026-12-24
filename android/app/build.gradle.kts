@@ -10,7 +10,7 @@ plugins {
 }
 
 buildscript {
-    extra["kotlinVersion"] = "2.3.20"
+    extra["kotlinVersion"] = "2.4.10"
 }
 
 val keystoreProperties = Properties()
@@ -21,7 +21,7 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.schlick7.luteformobile"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

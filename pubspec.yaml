@@ -33,7 +33,7 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
+  cupertino_icons: ^2.0.0
 
   # Core Packages
   meta: ^1.17.0
@@ -44,7 +44,7 @@ dependencies:
   path_provider: ^2.1.5
 
   # UI/UX Packages
-  cached_network_image: ^3.3.1
+  cached_network_image: ^4.1.2
   package_info_plus: ^10.1.0
   confetti: ^0.8.0
 
@@ -53,7 +53,7 @@ dependencies:
   audioplayers: ^6.5.1
 
   # AI Integration
-  openai_dart: ^5.0.0
+  openai_dart: ^14.0.0
   google_generative_ai: ^0.4.0
 
   # Charts/Statistics
@@ -62,14 +62,14 @@ dependencies:
   # Storage & Database
   hive_ce: ^2.19.3
   hive_ce_flutter: ^2.3.4
-  permission_handler: ^12.0.1
+  permission_handler: ^13.1.1
 
   # Network & Utilities
   url_launcher: ^6.3.1
   html: ^0.15.5
-  app_settings: ^7.0.0
+  app_settings: ^9.1.0
   http: ^1.6.0
-  file_picker: ^12.0.0-beta.3
+  file_picker: ^13.6.3
   webview_flutter: ^4.14.1
 
 dev_dependencies:
