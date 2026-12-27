@@ -7,6 +7,11 @@ import 'package:lute_for_mobile/core/services/backup_folder_service.dart';
 
 class BackupService {
   static const Duration defaultTimeout = Duration(seconds: 30);
+
+  /// Large Lute databases on slow devices can take minutes to copy,
+  /// gzip, transfer, or restore. Use a generous timeout for those
+  /// operations instead of the short settings/listing timeout.
+  static const Duration backupTransferTimeout = Duration(minutes: 5);
   // Snapshot taken from the Settings page served by 192.168.1.42:5001 on
   // 2026-03-13, then pinned to the Termux backup directory.
   static const String termuxBackupDir =
@@ -32,10 +37,13 @@ class BackupService {
   };
 
   static Future<List<Map<String, dynamic>>> listBackups(
-    String serverUrl,
-  ) async {
+    String serverUrl, {
+    Duration timeout = defaultTimeout,
+  }) async {
     try {
-      final response = await http.get(Uri.parse('$serverUrl/backup/index'));
+      final response = await http
+          .get(Uri.parse('$serverUrl/backup/index'))
+          .timeout(timeout);
 
       if (response.statusCode == 200) {
         final html = response.body;
@@ -143,7 +151,7 @@ class BackupService {
 
   static Future<String> createBackup(
     String serverUrl, {
-    Duration timeout = defaultTimeout,
+    Duration timeout = backupTransferTimeout,
   }) async {
     try {
       final response = await http
@@ -171,11 +179,12 @@ class BackupService {
     String serverUrl,
     String filename, {
     String serverType = 'termux',
+    Duration timeout = backupTransferTimeout,
   }) async {
     try {
-      final response = await http.get(
-        Uri.parse('$serverUrl/backup/download/$filename'),
-      );
+      final response = await http
+          .get(Uri.parse('$serverUrl/backup/download/$filename'))
+          .timeout(timeout);
 
       if (response.statusCode == 200) {
         final downloadsDir = Directory('/storage/emulated/0/Download');
@@ -196,7 +205,7 @@ class BackupService {
   static Future<Uint8List> fetchBackupBytes(
     String serverUrl,
     String filename, {
-    Duration timeout = defaultTimeout,
+    Duration timeout = backupTransferTimeout,
   }) async {
     final response = await http
         .get(Uri.parse('$serverUrl/backup/download/$filename'))
@@ -216,11 +225,12 @@ class BackupService {
   static Future<String?> exportLatestBackupToFolder(
     String serverUrl, {
     int? maxKeep,
+    Duration timeout = backupTransferTimeout,
   }) async {
     final folder = await BackupFolderService.instance.getFolder();
     if (folder == null) return null;
 
-    final backups = await listBackups(serverUrl);
+    final backups = await listBackups(serverUrl, timeout: timeout);
     if (backups.isEmpty) return null;
     backups.sort((a, b) =>
         (b['lastModified'] as int? ?? 0).compareTo(a['lastModified'] as int? ?? 0));
@@ -231,7 +241,11 @@ class BackupService {
     if (filename == null || filename.isEmpty) return null;
 
     try {
-      final bytes = await fetchBackupBytes(serverUrl, filename);
+      final bytes = await fetchBackupBytes(
+        serverUrl,
+        filename,
+        timeout: timeout,
+      );
       await BackupFolderService.instance.exportBackup(
         bytes,
         filename,
@@ -247,7 +261,7 @@ class BackupService {
   static Future<String> restoreBackup(
     String serverUrl,
     String filename, {
-    Duration timeout = defaultTimeout,
+    Duration timeout = backupTransferTimeout,
   }) async {
     try {
       final response = await http
@@ -277,7 +291,7 @@ class BackupService {
   static Future<void> uploadBackup(
     String serverUrl,
     String localFilePath, {
-    Duration timeout = defaultTimeout,
+    Duration timeout = backupTransferTimeout,
   }) async {
     try {
       final filename = localFilePath.split(Platform.pathSeparator).last;

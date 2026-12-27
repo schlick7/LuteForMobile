@@ -170,10 +170,11 @@ class ReaderNotifier extends Notifier<ReaderState> {
       state = state.copyWith(isLoading: true, errorMessage: null);
     }
 
-    // Safety timeout - if loading takes more than 15 seconds, force stop
+    // Safety timeout - give slow devices / huge databases time to
+    // load before forcing the loading state to stop.
     Timer? safetyTimeout;
     if (updateReaderState && !refreshStatuses) {
-      safetyTimeout = Timer(const Duration(seconds: 15), () {
+      safetyTimeout = Timer(const Duration(minutes: 2), () {
         if (state.isLoading) {
           state = state.copyWith(
             isLoading: false,

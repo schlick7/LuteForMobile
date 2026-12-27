@@ -13,15 +13,24 @@ class ApiService {
   static const String _defaultTermImageSearchParams =
       'q=[LUTE]&form=HDRSC2&first=1&tsc=ImageHoverTitle';
 
+  /// Generous defaults for slow devices / large databases.
+  static const Duration defaultConnectTimeout = Duration(seconds: 30);
+  static const Duration defaultReceiveTimeout = Duration(seconds: 60);
+  static const Duration defaultSendTimeout = Duration(seconds: 30);
+
+  /// Book list/stats endpoints can scan very large tables on e-ink
+  /// tablets and other slow devices.
+  static const Duration bookLoadTimeout = Duration(minutes: 2);
+
   ApiService({required String baseUrl, Dio? dio})
     : _dio =
           dio ??
           Dio(
             BaseOptions(
               baseUrl: baseUrl,
-              connectTimeout: const Duration(seconds: 10),
-              receiveTimeout: const Duration(seconds: 10),
-              sendTimeout: const Duration(seconds: 10),
+              connectTimeout: defaultConnectTimeout,
+              receiveTimeout: defaultReceiveTimeout,
+              sendTimeout: defaultSendTimeout,
               headers: {'Content-Type': 'text/html'},
               followRedirects: false,
               validateStatus: (status) => status != null && status < 400,
@@ -381,7 +390,10 @@ class ApiService {
     final response = await _dio.post<String>(
       '/book/datatables/active',
       data: data,
-      options: Options(contentType: Headers.formUrlEncodedContentType),
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        receiveTimeout: bookLoadTimeout,
+      ),
     );
     return response;
   }
@@ -451,7 +463,10 @@ class ApiService {
     final response = await _dio.post<String>(
       '/book/datatables/archived',
       data: data,
-      options: Options(contentType: Headers.formUrlEncodedContentType),
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        receiveTimeout: bookLoadTimeout,
+      ),
     );
     return response;
   }
@@ -475,7 +490,7 @@ class ApiService {
       queryParameters: queryParameters.isEmpty ? null : queryParameters,
       options: Options(
         connectTimeout: timeout,
-        receiveTimeout: timeout,
+        receiveTimeout: timeout ?? bookLoadTimeout,
         sendTimeout: timeout,
         extra: {'noRetry': true},
       ),
@@ -539,7 +554,10 @@ class ApiService {
   }
 
   Future<Response<String>> getLanguages() async {
-    return await _dio.get<String>('/language/index');
+    return await _dio.get<String>(
+      '/language/index',
+      options: Options(receiveTimeout: bookLoadTimeout),
+    );
   }
 
   Future<Response<String>> getNewLanguageSettings({
@@ -600,7 +618,10 @@ class ApiService {
   Future<void> invalidateAllBookStatsCache({Duration? timeout}) async {
     await _dio.get<String>(
       '/refresh_all_stats',
-      options: Options(receiveTimeout: timeout, sendTimeout: timeout),
+      options: Options(
+        receiveTimeout: timeout ?? bookLoadTimeout,
+        sendTimeout: timeout,
+      ),
     );
   }
 

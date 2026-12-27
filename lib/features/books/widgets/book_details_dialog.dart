@@ -53,7 +53,7 @@ class _BookDetailsDialogState extends ConsumerState<BookDetailsDialog> {
       final statsBook = settings.experimentalBookDetailsFullStatsEndpoint
           ? await contentService.getBookStats(
               bookId,
-              timeout: const Duration(seconds: 15),
+              timeout: const Duration(minutes: 2),
               forceRecalc: true,
               fullBook: true,
             )
@@ -103,7 +103,7 @@ class _BookDetailsDialogState extends ConsumerState<BookDetailsDialog> {
     if (settings.localServerMode == LocalServerMode.onDevice) {
       return contentService.getBookStats(
         bookId,
-        timeout: const Duration(seconds: 15),
+        timeout: const Duration(minutes: 2),
         forceRecalc: true,
         fullBook: true,
       );
@@ -117,7 +117,7 @@ class _BookDetailsDialogState extends ConsumerState<BookDetailsDialog> {
     try {
       return await contentService.getBookStats(
         bookId,
-        timeout: const Duration(seconds: 15),
+        timeout: const Duration(minutes: 2),
       );
     } finally {
       await contentService.setUserSetting(

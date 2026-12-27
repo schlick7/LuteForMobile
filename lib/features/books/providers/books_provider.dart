@@ -293,7 +293,7 @@ class BooksNotifier extends Notifier<BooksState> {
 
       try {
         await _repository.invalidateAllBookStatsCache(
-          timeout: const Duration(seconds: 15),
+          timeout: const Duration(minutes: 2),
         );
 
         // On-device server (the schlick7/lute-v3 `all` fork) supports
@@ -314,7 +314,7 @@ class BooksNotifier extends Notifier<BooksState> {
 
         final updatedActiveBooks = List<Book>.from(state.activeBooks);
 
-        const statsTimeout = Duration(seconds: 15);
+        const statsTimeout = Duration(minutes: 2);
         final futures = booksToRefresh
             .map(
               (book) => _refreshBookSimple(
@@ -451,7 +451,7 @@ class BooksNotifier extends Notifier<BooksState> {
       );
       final statsBook = await _repository.contentService.getBookStats(
         bookId,
-        timeout: const Duration(seconds: 15),
+        timeout: const Duration(minutes: 2),
       );
       final updatedBook = existingBook.copyWith(
         distinctTerms: statsBook.distinctTerms,
